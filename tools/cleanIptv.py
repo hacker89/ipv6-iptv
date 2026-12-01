@@ -40,6 +40,12 @@ BAD_HOSTS = (
 BAD_URL_RE = re.compile(
     r'(api\.php|/go\?|/jump|/redirect|\.html?($|\?)|/web/|/news/|/article/)', re.I)
 
+# 非直播频道名黑名单（子串匹配，永久剔除：推广/作者募捐/测试占位条目）
+BAD_NAMES = (
+    '支持作者', '赞助作者', '打赏', '作者支持', '捐赠', '捐助',
+    '测试频道', 'test channel',
+)
+
 # 流地址特征（命中任一即可；其他走动态探测判定）
 STREAM_HINT_RE = re.compile(
     r'(\.m3u8|\.ts($|\?)|/live/|/channel/|/hls/|/tsfile/|playlist|\.flv|\.mp4|'
@@ -120,6 +126,9 @@ def load_source(path):
         if name.endswith('#genre#'):
             continue
         if not name or not url.startswith('http'):
+            continue
+        # 非直播频道名（支持作者/募捐/测试）永久剔除
+        if any(b in name for b in BAD_NAMES):
             continue
         rows.append((name, url))
     return lines, rows
