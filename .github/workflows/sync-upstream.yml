@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       upstream_repo:
-        description: '上游仓库（默认 vbskycn/iptv）'
+        description: '完整源仓库（默认 CCSH/IPTV，根目录 live.txt，CCTV1-17 全）'
         required: false
-        default: 'vbskycn/iptv'
+        default: 'CCSH/IPTV'
 
 jobs:
   sync-clean:
@@ -36,33 +36,30 @@ jobs:
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
 
-    - name: Download upstream sources
+    - name: Download upstream full source
       id: upstream
       run: |
-        REPO="${{ github.event.inputs.upstream_repo || 'vbskycn/iptv' }}"
-        echo "上游: $REPO"
+        REPO="${{ github.event.inputs.upstream_repo || 'CCSH/IPTV' }}"
+        echo "上游完整源: $REPO"
         ok=1
-        for f in iptv4.txt iptv4.m3u iptv6.txt iptv6.m3u; do
-          if curl -fsSL --max-time 60 "https://raw.githubusercontent.com/$REPO/master/tv/$f" -o "tv/$f"; then
-            echo "  ✓ $f ($(wc -c < "tv/$f") B)"
-          else
-            echo "  ✗ $f 下载失败，保留仓库现有版本"
-            ok=0
-          fi
-        done
+        # CCSH/IPTV: live.txt 在仓库根目录（master 分支）；含 CCTV1-17 全频道
+        if curl -fsSL --max-time 90 "https://raw.githubusercontent.com/$REPO/master/live.txt" -o tv/iptv4.txt; then
+          echo "  ✓ live.txt ($(wc -c < tv/iptv4.txt) B)"
+        else
+          echo "  ✗ live.txt 下载失败，保留仓库现有版本"
+          ok=0
+        fi
         echo "download_ok=$ok" >> $GITHUB_OUTPUT
 
     - name: Clean sources (static rules)
       run: |
         python tools/cleanIptv.py --src tv/iptv4.txt --out tv/iptv4.clean.txt
-        python tools/cleanIptv.py --src tv/iptv6.txt --out tv/iptv6.clean.txt
-        echo "清洗完成，静态剔除跳转/非流链接。"
+        echo "清洗完成：静态剔除跳转/非流链接 + 支持作者等非频道条目。"
 
     - name: Commit and push if changed
       run: |
-        git add tv/iptv4.txt tv/iptv4.m3u tv/iptv6.txt tv/iptv6.m3u \
-                tv/iptv4.clean.txt tv/iptv4.clean.m3u \
-                tv/iptv6.clean.txt tv/iptv6.clean.m3u
+        git add tv/iptv4.txt \
+                tv/iptv4.clean.txt tv/iptv4.clean.m3u
         if git diff --cached --quiet; then
           echo "无变化，无需提交。"
         else
@@ -76,6 +73,6 @@ jobs:
         echo "## IPTV 源同步与清洗" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "- 时间: $(date -u '+%Y-%m-%d %H:%M UTC')" >> $GITHUB_STEP_SUMMARY
-        echo "- 上游: ${{ github.event.inputs.upstream_repo || 'vbskycn/iptv' }}" >> $GITHUB_STEP_SUMMARY
+        echo "- 上游: ${{ github.event.inputs.upstream_repo || 'CCSH/IPTV' }} (live.txt 完整源)" >> $GITHUB_STEP_SUMMARY
         echo "- 产物: \`tv/iptv4.clean.txt\` / \`tv/iptv4.clean.m3u\` / \`tv/iptv6.clean.txt\`" >> $GITHUB_STEP_SUMMARY
         echo "- App 默认源地址: \`https://raw.githubusercontent.com/${{ github.repository }}/master/tv/iptv4.clean.txt\`" >> $GITHUB_STEP_SUMMARY
