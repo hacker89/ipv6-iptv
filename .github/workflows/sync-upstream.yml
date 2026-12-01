@@ -36,29 +36,30 @@ jobs:
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
 
-    - name: Download upstream full source
+    - name: Download two upstream sources
       id: upstream
       run: |
-        REPO="${{ github.event.inputs.upstream_repo || 'CCSH/IPTV' }}"
-        echo "上游完整源: $REPO"
+        # 主源 IPTV2026（live.txt，根目录）+ 副源 CCSH/IPTV（live.txt）：合并去重
         ok=1
-        # CCSH/IPTV: live.txt 在仓库根目录（master 分支）；含 CCTV1-17 全频道
-        if curl -fsSL --max-time 90 "https://raw.githubusercontent.com/$REPO/master/live.txt" -o tv/iptv4.txt; then
-          echo "  ✓ live.txt ($(wc -c < tv/iptv4.txt) B)"
-        else
-          echo "  ✗ live.txt 下载失败，保留仓库现有版本"
-          ok=0
-        fi
+        if curl -fsSL --max-time 90 "https://raw.githubusercontent.com/hacker89/IPTV2026/master/live.txt" -o tv/live_iptv2026.txt; then
+          echo "  ✓ IPTV2026/live.txt ($(wc -c < tv/live_iptv2026.txt) B)"
+        else echo "  ✗ IPTV2026 下载失败，保留现有"; ok=0; fi
+        if curl -fsSL --max-time 90 "https://raw.githubusercontent.com/CCSH/IPTV/master/live.txt" -o tv/live_ccsh.txt; then
+          echo "  ✓ CCSH/IPTV/live.txt ($(wc -c < tv/live_ccsh.txt) B)"
+        else echo "  ✗ CCSH 下载失败，保留现有"; ok=0; fi
         echo "download_ok=$ok" >> $GITHUB_OUTPUT
 
-    - name: Clean sources (static rules)
+    - name: Merge two sources + clean (static rules)
       run: |
-        python tools/cleanIptv.py --src tv/iptv4.txt --out tv/iptv4.clean.txt
-        echo "清洗完成：静态剔除跳转/非流链接 + 支持作者等非频道条目。"
+        # IPTV2026 作主源，CCSH 补独有频道；去重 + 恶意/假频道过滤，产出对外源
+        python tools/mergeSources.py tv/live_iptv2026.txt tv/live_ccsh.txt tv/iptv4.merged.txt
+        python tools/cleanIptv.py --src tv/iptv4.merged.txt --out tv/iptv4.clean.txt
+        cp tv/iptv4.merged.txt tv/iptv4.txt
+        echo "两源合并 + 清洗完成（去重/恶意串/假频道/支持作者全过滤）。"
 
     - name: Commit and push if changed
       run: |
-        git add tv/iptv4.txt \
+        git add tv/iptv4.txt tv/live_iptv2026.txt tv/live_ccsh.txt tv/iptv4.merged.txt \
                 tv/iptv4.clean.txt tv/iptv4.clean.m3u
         if git diff --cached --quiet; then
           echo "无变化，无需提交。"
